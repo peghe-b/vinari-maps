@@ -141,15 +141,15 @@ jobs:
         run: |
           # 'latest' redirects to a dated file. Resolve it once, then fetch the
           # file and its .md5 from the same dated URL so they always match.
-          url=$(curl -fsSIL --retry 5 -o /dev/null -w '%{url_effective}' "$PBF_URL")
+          url=$(curl -fsSIL --retry 8 --retry-delay 20 --retry-all-errors -o /dev/null -w '%{url_effective}' "$PBF_URL")
           # Geofabrik's redirect may land on http:// (Dec 2026); always fetch over https.
           url="${url/#http:\/\//https://}"
           if ! [[ "$url" =~ ^https://download\.geofabrik\.de/europe/(georgia/)?georgia-[0-9]{6}\.osm\.pbf$ ]]; then
             echo "::error::unexpected extract URL '$url'"; exit 1
           fi
           echo "extract: $url"
-          curl -fsSL --retry 5 -o build/georgia-latest.osm.pbf "$url"
-          curl -fsSL --retry 5 -o build/georgia-latest.osm.pbf.md5 "$url.md5"
+          curl -fsSL --retry 8 --retry-delay 20 --retry-all-errors -o build/georgia-latest.osm.pbf "$url"
+          curl -fsSL --retry 8 --retry-delay 20 --retry-all-errors -o build/georgia-latest.osm.pbf.md5 "$url.md5"
           expected=$(cut -d' ' -f1 build/georgia-latest.osm.pbf.md5)
           actual=$(md5sum build/georgia-latest.osm.pbf | cut -d' ' -f1)
           if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
@@ -538,7 +538,7 @@ jobs:
       - name: Install spreet (pinned by SHA-256)
         run: |
           mkdir -p build/tools/spreet
-          curl -fsSL --retry 5 -o build/tools/spreet.tar.gz "$SPREET_URL"
+          curl -fsSL --retry 8 --retry-delay 20 --retry-all-errors -o build/tools/spreet.tar.gz "$SPREET_URL"
           echo "$SPREET_SHA256  build/tools/spreet.tar.gz" | sha256sum -c -
           tar -xzf build/tools/spreet.tar.gz -C build/tools/spreet spreet
           build/tools/spreet/spreet --version
