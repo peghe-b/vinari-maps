@@ -142,7 +142,7 @@ jobs:
           # 'latest' redirects to a dated file. Resolve it once, then fetch the
           # file and its .md5 from the same dated URL so they always match.
           url=$(curl -fsSIL --retry 5 -o /dev/null -w '%{url_effective}' "$PBF_URL")
-          if ! [[ "$url" =~ ^https://download\.geofabrik\.de/europe/georgia-[0-9]{6}\.osm\.pbf$ ]]; then
+          if ! [[ "$url" =~ ^https://download\.geofabrik\.de/europe/(georgia/)?georgia-[0-9]{6}\.osm\.pbf$ ]]; then
             echo "::error::unexpected extract URL '$url'"; exit 1
           fi
           echo "extract: $url"
