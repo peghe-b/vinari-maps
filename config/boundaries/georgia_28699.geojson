@@ -1,5 +1,5 @@
 {"type":"FeatureCollection","features":[{"type":"Feature",
-"properties":{"osm_type": "relation", "osm_id": 28699, "osm_version": 542, "osm_timestamp": "2026-10-22T05:08:51Z", "name": "საქართველო", "name:en": "Georgia", "name:ka": "საქართველო", "fetched_at": "2026-10-26T16:55:05+00:00", "source": "https://api.openstreetmap.org/api/0.6/relation/28699/full", "licence": "ODbL 1.0, (c) OpenStreetMap contributors", "used_as": "Georgia (internationally recognised border, includes both occupied regions)"},
+"properties":{"osm_type": "relation", "osm_id": 28699, "osm_version": 543, "osm_timestamp": "2026-12-18T23:37:48Z", "name": "საქართველო", "name:en": "Georgia", "name:ka": "საქართველო", "fetched_at": "2026-12-21T11:22:50+00:00", "source": "https://api.openstreetmap.org/api/0.6/relation/28699/full", "licence": "ODbL 1.0, (c) OpenStreetMap contributors", "used_as": "Georgia (internationally recognised border, includes both occupied regions)"},
 "geometry":{"type":"MultiPolygon","coordinates":[
 [
 [
@@ -3542,7 +3542,7 @@
 [41.62264,41.497168],
 [41.623506,41.49573],
 [41.625624,41.493586],
-[41.628188,41.492243],
+[41.6283133,41.4923738],
 [41.628643,41.491662],
 [41.628957,41.490299],
 [41.6289707,41.4902863],
@@ -3558,6 +3558,7 @@
 [41.647886,41.485314],
 [41.649822,41.485508],
 [41.651478,41.485236],
+[41.6534361,41.4853895],
 [41.654264,41.485455],
 [41.655724,41.485451],
 [41.658681,41.484714],
