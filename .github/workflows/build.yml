@@ -6,10 +6,13 @@
 #   not be checked (broken in OSM, e.g. a ring that does not close, or the
 #   download kept failing), and never blocks the build or the release,
 #   which keep using the frozen copies.
-# - build (read-only token): download and verify the OSM extract, run the
+# - extract-1/2/3 (read-only token): download the OSM extract and check its
+#   md5, each from its own runner; the next one tries only if the previous
+#   could not reach Geofabrik.
+# - build (read-only token): takes that extract, runs the
 #   safety clip, build the tiles, start Valhalla on the new tiles and run
 #   the safety gate, write the manifest (the tar and the zones), and hand
-#   the tested files on. It waits for no other job.
+#   the tested files on. It waits only for the extract.
 # - glyphs-sprites (read-only token): builds the MapLibre label glyphs
 #   (Noto Sans Georgian + Noto Sans, OFL) and the driving icon sprite sheet
 #   (Maki/Temaki glyphs, CC0; badge designs MIT), gates each zip and hands
@@ -106,7 +109,113 @@ jobs:
           } >> "$GITHUB_STEP_SUMMARY"
           exit "$status"
 
+  # Geofabrik sometimes refuses connections from one GitHub runner (curl exit 7
+  # on 23 Nov, 3, 21 and 28 Dec 2026) while another runner gets through, so
+  # the download is tried from up to three runners. The later jobs always run
+  # (their steps do nothing once the extract is there): a skipped job would
+  # make GitHub skip everything after it, publish included.
+  extract-1:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ steps.keep.outcome == 'success' }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Download and verify the Georgia extract
+        id: fetch
+        continue-on-error: true   # the next extract job tries from another runner
+        run: scripts/fetch_extract.sh
+
+      - name: Hand the extract to the build job
+        id: keep
+        if: steps.fetch.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: osm-extract
+          path: build/extract/
+          retention-days: 1
+          compression-level: 0   # a PBF is already compressed
+          if-no-files-found: error
+
+  extract-2:
+    needs: extract-1
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ needs.extract-1.outputs.ok == 'true' || steps.keep.outcome == 'success' }}
+    steps:
+      - name: Check out
+        if: needs.extract-1.outputs.ok != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Wait before trying from this runner
+        if: needs.extract-1.outputs.ok != 'true'
+        run: sleep 120
+
+      - name: Download and verify the Georgia extract
+        id: fetch
+        if: needs.extract-1.outputs.ok != 'true'
+        continue-on-error: true   # the next extract job tries from another runner
+        run: scripts/fetch_extract.sh
+
+      - name: Hand the extract to the build job
+        id: keep
+        if: steps.fetch.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: osm-extract
+          path: build/extract/
+          retention-days: 1
+          compression-level: 0   # a PBF is already compressed
+          if-no-files-found: error
+
+  extract-3:
+    needs: extract-2
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      ok: ${{ needs.extract-2.outputs.ok == 'true' || steps.keep.outcome == 'success' }}
+    steps:
+      - name: Check out
+        if: needs.extract-2.outputs.ok != 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Wait before trying from this runner
+        if: needs.extract-2.outputs.ok != 'true'
+        run: sleep 600
+
+      - name: Download and verify the Georgia extract
+        id: fetch
+        if: needs.extract-2.outputs.ok != 'true'
+        run: scripts/fetch_extract.sh
+
+      - name: Hand the extract to the build job
+        id: keep
+        if: steps.fetch.outcome == 'success'
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a  # v7.0.1
+        with:
+          name: osm-extract
+          path: build/extract/
+          retention-days: 1
+          compression-level: 0   # a PBF is already compressed
+          if-no-files-found: error
+
   build:
+    needs: extract-3
     runs-on: ubuntu-24.04
     timeout-minutes: 120
     permissions:
@@ -137,26 +246,18 @@ jobs:
             echo "::error::unit tests were skipped; a Python package is missing"; exit 1
           fi
 
-      - name: Download and verify the Georgia extract
+      - name: Fetch the verified Georgia extract (extract jobs)
+        uses: actions/download-artifact@3e5f45b2cfb9172054b4087a40e8e0b5a5461e7c  # v8.0.1
+        with:
+          name: osm-extract
+          path: build/extract
+
+      - name: Put the extract in place
         run: |
-          # 'latest' redirects to a dated file. Resolve it once, then fetch the
-          # file and its .md5 from the same dated URL so they always match.
-          url=$(curl -fsSIL --retry 8 --retry-delay 20 --retry-all-errors -o /dev/null -w '%{url_effective}' "$PBF_URL")
-          # Geofabrik's redirect may land on http:// (Dec 2026); always fetch over https.
-          url="${url/#http:\/\//https://}"
-          if ! [[ "$url" =~ ^https://download\.geofabrik\.de/europe/(georgia/)?georgia-[0-9]{6}\.osm\.pbf$ ]]; then
-            echo "::error::unexpected extract URL '$url'"; exit 1
-          fi
-          echo "extract: $url"
-          curl -fsSL --retry 8 --retry-delay 20 --retry-all-errors -o build/georgia-latest.osm.pbf "$url"
-          curl -fsSL --retry 8 --retry-delay 20 --retry-all-errors -o build/georgia-latest.osm.pbf.md5 "$url.md5"
-          expected=$(cut -d' ' -f1 build/georgia-latest.osm.pbf.md5)
-          actual=$(md5sum build/georgia-latest.osm.pbf | cut -d' ' -f1)
-          if [ -z "$expected" ] || [ "$expected" != "$actual" ]; then
-            echo "::error::md5 mismatch: expected '$expected', got '$actual'"; exit 1
-          fi
-          echo "PBF_RESOLVED_URL=$url" >> "$GITHUB_ENV"
-          echo "md5 ok, $(stat -c %s build/georgia-latest.osm.pbf) bytes"
+          expected=$(cut -d' ' -f1 build/extract/georgia-latest.osm.pbf.md5)
+          mv build/extract/georgia-latest.osm.pbf build/georgia-latest.osm.pbf
+          echo "$expected  build/georgia-latest.osm.pbf" | md5sum --check
+          echo "PBF_RESOLVED_URL=$(cat build/extract/url.txt)" >> "$GITHUB_ENV"
 
       - name: Safety clip (occupied areas, Perevi, everything outside Georgia)
         run: |
